@@ -7,7 +7,7 @@ import java.util.Locale;
 
 /**
  * «Диспетчерийн өглөөний товч»-ийн текстийг тоонуудаас бичнэ. DB-гүй — тест: MorningBriefComposerTest.
- * AI ашиглахгүй, тогтсон загвараар 6 мөр гаргана (мэдээлэлгүй хэсгийг товчоор тэмдэглэнэ).
+ * AI ашиглахгүй, тогтсон загвараар 5 мөр (сэжигтэй үзүүлэлттэй бол 6) гаргана (мэдээлэлгүй хэсгийг товчоор тэмдэглэнэ).
  */
 public final class MorningBriefComposer {
 
@@ -39,7 +39,11 @@ public final class MorningBriefComposer {
 
     public record Result(String title, List<String> lines, String level) {}
 
-    public static Result compose(Stats s) {
+    /**
+     * @param includeAnomaly «Сэжигтэй үзүүлэлт» мөрийг оруулах эсэх (morning-brief.include-anomaly, анхдагч false).
+     *                       false үед гажиг товчийн түвшинд (level) ч нөлөөлөхгүй.
+     */
+    public static Result compose(Stats s, boolean includeAnomaly) {
         List<String> lines = new ArrayList<>();
         int level = 0; // 0 OK, 1 WARN, 2 ALERT
 
@@ -86,8 +90,10 @@ public final class MorningBriefComposer {
             if (stPct != null && Math.abs(stPct) >= WARN_PCT) level = Math.max(level, 1);
         }
 
-        // 4. Сэжигтэй үзүүлэлт
-        if (s.anomalyHigh() + s.anomalyMedium() == 0) {
+        // 4. Сэжигтэй үзүүлэлт (түр хасагдсан — тохиргоогоор асаана)
+        if (!includeAnomaly) {
+            // мөр гаргахгүй
+        } else if (s.anomalyHigh() + s.anomalyMedium() == 0) {
             lines.add("Сэжигтэй үзүүлэлт: ноцтой, дунд зэргийн гажиг илрээгүй.");
         } else {
             StringBuilder b = new StringBuilder("Сэжигтэй үзүүлэлт: ");

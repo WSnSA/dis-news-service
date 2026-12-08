@@ -24,18 +24,18 @@ class MorningBriefComposerTest {
     }
 
     @Test
-    void normalDayIsOkAndSixLines() {
-        Result r = MorningBriefComposer.compose(normal());
+    void normalDayIsOkAndFiveLines() {
+        Result r = MorningBriefComposer.compose(normal(), false);
         assertEquals("OK", r.level());
-        assertEquals(6, r.lines().size());
+        assertEquals(5, r.lines().size());   // «Сэжигтэй үзүүлэлт» анхдагчаар хасагдсан
         assertEquals("12 сарын 06-ны ээлжийн товч (07:00–07:00)", r.title());
         assertTrue(r.lines().get(0).contains("245.3 мян.м³"), r.lines().get(0));
         assertTrue(r.lines().get(0).contains("дамжуулан шахах станцуудаар 180.1 мян.м³"));
         assertTrue(r.lines().get(1).contains("худаг 120/150 ажиллаж, 8 засварт (бэлэн 95%)"), r.lines().get(1));
         assertTrue(r.lines().get(1).contains("насос 45/70 ажиллаж, 3 засварт (бэлэн 96%)"), r.lines().get(1));
-        assertTrue(r.lines().get(3).contains("илрээгүй"));
-        assertEquals("Бүртгэл: 30 станц бүгд мэдээ оруулсан.", r.lines().get(4));
-        assertEquals("Автомашин: 42 машин ажилд гарсан, 5 машин засварт байна.", r.lines().get(5));
+        assertTrue(r.lines().stream().noneMatch(l -> l.startsWith("Сэжигтэй")));
+        assertEquals("Бүртгэл: 30 станц бүгд мэдээ оруулсан.", r.lines().get(3));
+        assertEquals("Автомашин: 42 машин ажилд гарсан, 5 машин засварт байна.", r.lines().get(4));
     }
 
     @Test
@@ -44,18 +44,18 @@ class MorningBriefComposerTest {
         s = new Stats(s.date(), 200_000L, 243_000L, s.transWater(), s.wellWorking(), s.wellPending(), s.wellRepair(),
                 s.pumpWorking(), s.pumpPending(), s.pumpRepair(), s.treated(), s.treatedAvg7(), s.stPumpRepair(),
                 0, 0, null, 0, s.stationTotal(), s.missing(), s.vehiclesOut(), s.vehiclesInRepair());
-        Result r = MorningBriefComposer.compose(s);
+        Result r = MorningBriefComposer.compose(s, false);
         assertEquals("ALERT", r.level());
         assertTrue(r.lines().get(0).contains("17.7%-иар бага"), r.lines().get(0));
     }
 
     @Test
-    void anomaliesAndMissingStations() {
+    void anomaliesWhenEnabledAndMissingStations() {
         Stats s = normal();
         s = new Stats(s.date(), s.sourceWater(), s.sourceAvg7(), s.transWater(), s.wellWorking(), s.wellPending(), s.wellRepair(),
                 s.pumpWorking(), s.pumpPending(), s.pumpRepair(), s.treated(), s.treatedAvg7(), 2,
                 0, 4, "Гачуурт", 3, 30, List.of("Яармаг", "Нисэх", "Орбит", "Дамба", "Толгойт"), s.vehiclesOut(), s.vehiclesInRepair());
-        Result r = MorningBriefComposer.compose(s);
+        Result r = MorningBriefComposer.compose(s, true);
         assertEquals("WARN", r.level());
         assertEquals("Сэжигтэй үзүүлэлт: 4 дунд зэргийн — хамгийн олон нь Гачуурт (3).", r.lines().get(3));
         assertEquals("Бүртгэл: 30 станцаас 25 нь мэдээ оруулсан; ороогүй — Яармаг, Нисэх, Орбит, Дамба г.м.", r.lines().get(4));
@@ -63,14 +63,26 @@ class MorningBriefComposerTest {
     }
 
     @Test
+    void anomalyExcludedDoesNotAffectTextOrLevel() {
+        Stats s = normal();
+        s = new Stats(s.date(), s.sourceWater(), s.sourceAvg7(), s.transWater(), s.wellWorking(), s.wellPending(), s.wellRepair(),
+                s.pumpWorking(), s.pumpPending(), s.pumpRepair(), s.treated(), s.treatedAvg7(), 0,
+                5, 4, "Гачуурт", 6, 30, List.of(), s.vehiclesOut(), s.vehiclesInRepair());
+        Result r = MorningBriefComposer.compose(s, false);
+        assertEquals("OK", r.level());
+        assertEquals(5, r.lines().size());
+        assertTrue(r.lines().stream().noneMatch(l -> l.contains("Сэжигтэй") || l.contains("Гачуурт")));
+    }
+
+    @Test
     void noDataStillProducesBrief() {
         Stats s = new Stats(DAY, null, null, null, 0, 0, 0, 0, 0, 0, null, null, 0,
                 1, 0, "Төв", 1, 0, List.of(), 0, 0);
-        Result r = MorningBriefComposer.compose(s);
-        assertEquals("ALERT", r.level());   // ноцтой гажиг
+        Result r = MorningBriefComposer.compose(s, false);
+        assertEquals("WARN", r.level());    // FM, цэвэрлэсэн усны бүртгэлгүй
         assertEquals("Ус хангамж: эх үүсвэрийн FM заалт бүртгэгдээгүй байна.", r.lines().get(0));
         assertEquals("Тоног төхөөрөмж: мэдээлэл ороогүй.", r.lines().get(1));
-        assertEquals(5, r.lines().size()); // станцгүй үед бүртгэлийн мөр гарахгүй
+        assertEquals(4, r.lines().size()); // станцгүй үед бүртгэлийн мөр гарахгүй
     }
 
     @Test

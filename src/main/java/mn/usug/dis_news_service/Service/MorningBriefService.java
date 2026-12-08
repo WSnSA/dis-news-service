@@ -16,6 +16,7 @@ import mn.usug.dis_news_service.Service.HourlyAnomalyRules.Finding;
 import mn.usug.dis_news_service.Service.HourlyAnomalyRules.Severity;
 import mn.usug.dis_news_service.Service.MorningBriefComposer.Result;
 import mn.usug.dis_news_service.Service.MorningBriefComposer.Stats;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -34,7 +35,7 @@ import java.util.*;
  * Эх өгөгдөл (зөвхөн уншина, бусад сервисийг өөрчлөхгүй):
  *  - Ус хангамж / тоног: MainService.getDailyReportBatch (Хянах самбартай ижил тооцоо)
  *  - Цэвэрлэх байгууламж: SewageTreatmentService.getDailySummary
- *  - Сэжигтэй үзүүлэлт: HourlyAnomalyService.check(date, 1)
+ *  - Сэжигтэй үзүүлэлт: HourlyAnomalyService.check(date, 1) — зөвхөн morning-brief.include-anomaly=true үед
  *  - Автомашин: vehicles_to_out (тухайн өдөр), нээлттэй засвар
  *
  * Batch: morning-brief.cron (анхдагч 07:10 UB). Ээлж 06:59-д дуусдаг тул түүнээс өмнө ажиллавал
@@ -58,6 +59,10 @@ public class MorningBriefService {
     private final HourlyAnomalyService anomalyService;
     private final VehiclesToOutRepository vehiclesToOutRepo;
     private final VehicleRepairRepository vehicleRepairRepo;
+
+    /** «Сэжигтэй үзүүлэлт»-ийг товчид оруулах эсэх — одоохондоо хасагдсан */
+    @Value("${morning-brief.include-anomaly:false}")
+    private boolean includeAnomaly;
 
     /** Сүүлийн дууссан ээлж: одоогийн ээлжийн өмнөх өдөр */
     public static LocalDate lastCompletedShift(LocalDateTime now) {
@@ -105,7 +110,7 @@ public class MorningBriefService {
 
     synchronized MorningBrief generate(LocalDate date, String source, Integer userId) {
         Stats stats = collect(date);
-        Result r = MorningBriefComposer.compose(stats);
+        Result r = MorningBriefComposer.compose(stats, includeAnomaly);
 
         MorningBrief b = repo.findByBriefDate(date).orElseGet(MorningBrief::new);
         b.setBriefDate(date);
@@ -203,7 +208,7 @@ public class MorningBriefService {
         int high = 0, med = 0;
         String top = null;
         int topCount = 0;
-        try {
+        if (includeAnomaly) try {
             Object f = anomalyService.check(date, 1, true).get("findings");
             Map<String, Integer> byStation = new LinkedHashMap<>();
             if (f instanceof List<?> list) {
